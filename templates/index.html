@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vocabulary Builder</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172338; background: #f3f6fa; }
+    body { margin: 0; font-size: 1.1rem; line-height: 1.5; }
+    header { background: #173a64; color: white; padding: 1.5rem; }
+    header h1 { margin: 0; font-size: 1.8rem; }
+    main { max-width: 1000px; margin: auto; padding: 1.5rem; }
+    .controls { display: flex; gap: 1rem; flex-wrap: wrap; align-items: end; }
+    label { display: grid; gap: .3rem; font-weight: 600; }
+    input, select, button { font: inherit; padding: .55rem; border: 1px solid #8797aa; border-radius: .35rem; background: white; }
+    button { cursor: pointer; }
+    input { min-width: 15rem; }
+    article { background: white; border: 1px solid #d5deea; border-radius: .5rem; padding: 1rem 1.25rem; margin: 1rem 0; }
+    article h2 { font-size: 1.4rem; margin: 0 0 .4rem; }
+    article p { margin: .4rem 0; }
+    article ul { margin: .3rem 0; }
+    img, video { display: block; max-width: 100%; max-height: 24rem; margin-top: .75rem; }
+    audio { display: block; max-width: 100%; margin-top: .75rem; }
+    .error { color: #a51d24; }
+    a { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <header><h1>Vocabulary Builder</h1></header>
+  <main>
+    <p><a href="/add_word">Add a word</a> · <a href="/mail_handler">Vocabulary mailer</a> · <a href="/subscriber_handler">Subscribers</a> · <a href="/trigger">Vocabulary trigger</a></p>
+    <div class="controls">
+      <label for="level">Learning level
+        <select id="level">
+          <option value="1">Level 1: Basic</option>
+          <option value="2">Level 2: Intermediate</option>
+          <option value="3">Level 3: Advanced</option>
+          <option value="learned">Learned words</option>
+          <option value="mailed">Mailed words</option>
+        </select>
+      </label>
+      <label for="search">Search word
+        <input id="search" type="search" autocomplete="off">
+      </label>
+      <label for="speed">Phrase speed
+        <select id="speed">
+          <option value="1">Normal (100%)</option>
+          <option value="0.9">Slower (90%)</option>
+          <option value="0.8">Slowest (80%)</option>
+        </select>
+      </label>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="words" aria-label="Vocabulary words"></section>
+  </main>
+  <script>
+    const level = document.getElementById("level");
+    const search = document.getElementById("search");
+    const speed = document.getElementById("speed");
+    const status = document.getElementById("status");
+    const wordsContainer = document.getElementById("words");
+    let words = [];
+    let requestId = 0;
+
+    function addPhraseAudio(card, phrase) {
+      if (typeof phrase !== "string" || !phrase.trim()) return;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Play phrase";
+      const message = document.createElement("p");
+      message.className = "error";
+      message.setAttribute("role", "status");
+      button.addEventListener("click", () => {
+        message.textContent = "";
+        if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+          message.textContent = "Phrase audio is not supported by this browser.";
+          return;
+        }
+        const voices = window.speechSynthesis.getVoices().filter(
+          voice => voice.localService && /^en(?:-|$)/i.test(voice.lang)
+        );
+        if (!voices.length) {
+          message.textContent = "No local English voice is available for phrase audio.";
+          return;
+        }
+        const utterance = new SpeechSynthesisUtterance(phrase);
+        utterance.voice = voices.find(voice => /^en-US$/i.test(voice.lang)) || voices[0];
+        utterance.lang = utterance.voice.lang;
+        utterance.rate = Number(speed.value);
+        utterance.onerror = event => {
+          if (event.error !== "interrupted" && event.error !== "canceled") {
+            message.textContent = "Could not play phrase audio.";
+          }
+        };
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+      });
+      card.append(button, message);
+    }
+
+    function addText(parent, tag, label, value) {
+      if (!value) return;
+      const element = document.createElement(tag);
+      const heading = document.createElement("strong");
+      heading.textContent = label;
+      element.append(heading, document.createTextNode(String(value)));
+      parent.append(element);
+    }
+
+    function addMedia(card, value) {
+      if (typeof value !== "string" || !value) return;
+      const path = value.replaceAll("\\", "/");
+      let url;
+      if (/^(media|audio)\//i.test(path)) {
+        url = "/" + path.split("/").map(encodeURIComponent).join("/");
+      } else {
+        try {
+          const parsed = new URL(path);
+          if (!["http:", "https:"].includes(parsed.protocol)) return;
+          url = parsed.href;
+        } catch {
+          return;
+        }
+      }
+      const extension = path.split(/[?#]/)[0].split(".").pop().toLowerCase();
+      let element;
+      if (["jpg", "jpeg", "png", "gif", "webp", "svg"].includes(extension)) {
+        element = document.createElement("img");
+        element.alt = "Vocabulary illustration";
+        element.loading = "lazy";
+      } else if (["mp4", "webm", "ogg"].includes(extension)) {
+        element = document.createElement("video");
+        element.controls = true;
+        element.preload = "none";
+      } else if (["mp3", "wav", "m4a"].includes(extension)) {
+        element = document.createElement("audio");
+        element.controls = true;
+        element.preload = "none";
+      } else {
+        element = document.createElement("a");
+        element.textContent = "Open media";
+        element.href = url;
+        element.target = "_blank";
+        element.rel = "noopener noreferrer";
+        card.append(element);
+        return;
+      }
+      element.src = url;
+      card.append(element);
+    }
+
+    function render() {
+      const query = search.value.trim().toLowerCase();
+      const filtered = words.filter(entry => String(entry.word || "").toLowerCase().includes(query));
+      status.className = "";
+      status.textContent = `Showing ${filtered.length} of ${words.length} words`;
+      wordsContainer.replaceChildren();
+      const fragment = document.createDocumentFragment();
+      for (const entry of filtered) {
+        const card = document.createElement("article");
+        const title = document.createElement("h2");
+        title.textContent = entry.word || "";
+        card.append(title);
+        addText(card, "p", "Meaning: ", entry.meaning);
+        addText(card, "p", "Phrase: ", entry.phrase);
+        addPhraseAudio(card, entry.phrase);
+        addText(card, "p", "Category: ", entry.category);
+        if (Array.isArray(entry.expressions) && entry.expressions.length) {
+          addText(card, "p", "", "Expressions:");
+          const list = document.createElement("ul");
+          for (const expression of entry.expressions) {
+            const item = document.createElement("li");
+            item.textContent = expression;
+            list.append(item);
+          }
+          card.append(list);
+        }
+        addMedia(card, entry.media || entry.video);
+        if (["1", "2", "3"].includes(level.value)) {
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.textContent = "Edit word";
+          edit.addEventListener("click", () => {
+            sessionStorage.setItem("editWord", JSON.stringify({ ...entry, original_level: Number(level.value) }));
+            window.location.href = "/add_word?edit=1";
+          });
+          card.append(edit);
+        }
+        fragment.append(card);
+      }
+      wordsContainer.append(fragment);
+    }
+
+    async function loadWords() {
+      const currentRequest = ++requestId;
+      words = [];
+      wordsContainer.replaceChildren();
+      status.className = "";
+      status.textContent = "Loading words…";
+      try {
+        const response = await fetch(`/get_all_words/${encodeURIComponent(level.value)}`);
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        if (!Array.isArray(data.words)) throw new Error("Invalid vocabulary response");
+        if (currentRequest !== requestId) return;
+        words = data.words;
+        render();
+      } catch (error) {
+        if (currentRequest !== requestId) return;
+        status.className = "error";
+        status.textContent = `Could not load vocabulary: ${error.message}`;
+      }
+    }
+
+    level.addEventListener("change", loadWords);
+    search.addEventListener("input", render);
+    loadWords();
+  </script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add Word - Vocabulary Builder</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172338; background: #f3f6fa; }
+    body { margin: 0; font-size: 1.1rem; line-height: 1.5; }
+    header { background: #173a64; color: white; padding: 1.5rem; }
+    header h1 { margin: 0; font-size: 1.8rem; }
+    main { max-width: 700px; margin: auto; padding: 1.5rem; }
+    form { display: grid; gap: 1rem; }
+    label { display: grid; gap: .3rem; font-weight: 600; }
+    input, select, textarea, button { font: inherit; padding: .55rem; border: 1px solid #8797aa; border-radius: .35rem; }
+    textarea { min-height: 6rem; }
+    button { cursor: pointer; }
+    .error { color: #a51d24; }
+  </style>
+</head>
+<body>
+  <header><h1 id="title">Add New Word</h1></header>
+  <main>
+    <p><a href="/">Back to vocabulary</a></p>
+    <form id="word-form">
+      <label>Word <input id="word" name="word"></label>
+      <label>Meaning <input id="meaning" name="meaning"></label>
+      <label>Expressions (one per line) <textarea id="expressions" name="expressions"></textarea></label>
+      <label>Example Phrase (optional) <input id="phrase" name="phrase"></label>
+      <label>Word Category
+        <select id="category" name="category">
+          <option value="general">General</option>
+          <option value="science">Science</option>
+          <option value="business">Business</option>
+          <option value="literature">Literature</option>
+          <option value="travel">Travel</option>
+          <option value="history">History</option>
+          <option value="geography">Geography</option>
+          <option value="health">Health</option>
+        </select>
+      </label>
+      <label>Difficulty Level
+        <select id="difficulty" name="difficulty">
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+        </select>
+      </label>
+      <label>Upload Media File (optional; MP4, JPG, WAV)
+        <input id="upload" type="file" accept=".mp4,.jpg,.wav">
+      </label>
+      <label>Media Path (optional) <input id="media" name="media"></label>
+      <p id="edit-note" hidden>Edits remain in the original level and category.</p>
+      <div><button id="submit" type="submit">Add Word</button> <a href="/">Cancel</a></div>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="import-section">
+      <h2>Import vocabulary JSON</h2>
+      <p>Choose a level file and its destination level. Existing words in each category are kept.</p>
+      <form id="import-form">
+        <label>JSON file <input id="import-file" type="file" accept=".json,application/json" required></label>
+        <label>Destination level
+          <select id="import-level" required>
+            <option value="">Select a level</option>
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+          </select>
+        </label>
+        <div><button id="import-submit" type="submit">Import JSON</button></div>
+      </form>
+      <p id="import-status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById("word-form");
+    const status = document.getElementById("status");
+    const submit = document.getElementById("submit");
+    const upload = document.getElementById("upload");
+    const editing = new URLSearchParams(location.search).has("edit");
+    let originalLevel = null;
+
+    if (editing) {
+      document.getElementById("import-section").hidden = true;
+      try {
+        const entry = JSON.parse(sessionStorage.getItem("editWord"));
+        if (!entry || ![1, 2, 3].includes(entry.original_level)) throw new Error("No word selected.");
+        originalLevel = entry.original_level;
+        for (const field of ["word", "meaning", "phrase", "media", "category"]) {
+          document.getElementById(field).value = entry[field] || "";
+        }
+        document.getElementById("expressions").value = (entry.expressions || []).join("\n");
+        document.getElementById("difficulty").value = originalLevel;
+        for (const field of ["word", "category", "difficulty"]) document.getElementById(field).disabled = true;
+        document.getElementById("title").textContent = "Edit Word";
+        document.getElementById("edit-note").hidden = false;
+        submit.textContent = "Update Word";
+      } catch (error) {
+        status.className = "error";
+        status.textContent = "Could not load the word to edit. Return to the vocabulary page and select it again.";
+        submit.disabled = true;
+      }
+    }
+
+    upload.addEventListener("change", () => {
+      if (upload.files.length) document.getElementById("media").value = `media/${upload.files[0].name}`;
+    });
+
+    const importForm = document.getElementById("import-form");
+    const importSubmit = document.getElementById("import-submit");
+    const importStatus = document.getElementById("import-status");
+    importForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      importSubmit.disabled = true;
+      importStatus.className = "";
+      importStatus.textContent = "Importing...";
+      try {
+        const file = document.getElementById("import-file").files[0];
+        const response = await fetch("/api/import-vocabulary", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            level: Number(document.getElementById("import-level").value),
+            content: await file.text()
+          })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Invalid import.");
+        importStatus.textContent = `Level ${result.level}: imported ${result.added} words; skipped ${result.skipped} duplicates.`;
+        importForm.reset();
+      } catch (error) {
+        importStatus.className = "error";
+        importStatus.textContent = `Could not import vocabulary: ${error.message}`;
+      } finally {
+        importSubmit.disabled = false;
+      }
+    });
+
+    function readFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",", 2)[1]);
+        reader.onerror = () => reject(new Error("Could not read the media file."));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      status.className = "";
+      status.textContent = "Saving...";
+      try {
+        const payload = {
+          word: document.getElementById("word").value,
+          meaning: document.getElementById("meaning").value,
+          expressions: document.getElementById("expressions").value.split("\n"),
+          phrase: document.getElementById("phrase").value,
+          media: document.getElementById("media").value,
+          category: document.getElementById("category").value || "general",
+          difficulty: Number(document.getElementById("difficulty").value),
+          original_level: originalLevel
+        };
+        if (upload.files.length) {
+          payload.upload = { name: upload.files[0].name, content: await readFile(upload.files[0]) };
+        }
+        const response = await fetch("/add_word", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Invalid word details.");
+        if (editing) {
+          sessionStorage.removeItem("editWord");
+          window.location.href = "/";
+        } else {
+          status.textContent = result.message;
+          form.reset();
+        }
+      } catch (error) {
+        status.className = "error";
+        status.textContent = `Could not save word: ${error.message}`;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

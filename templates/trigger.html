@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vocabulary Trigger</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172338; background: #f3f6fa; }
+    body { margin: 0; line-height: 1.5; }
+    header { background: #173a64; color: white; padding: 1.5rem; }
+    h1 { margin: 0; }
+    main { max-width: 800px; margin: auto; padding: 1.5rem; }
+    button { font: inherit; padding: .5rem; border: 1px solid #8797aa; border-radius: .35rem; cursor: pointer; }
+    .error { color: #a51d24; }
+  </style>
+</head>
+<body>
+  <header><h1>Vocabulary Trigger</h1></header>
+  <main>
+    <p><a href="/">Back to vocabulary</a></p>
+    <p>Three random level 1 words open in your browser with audio, at least ten seconds apart.</p>
+    <button id="start" type="button" disabled>View today's words again</button>
+    <p id="status" role="status" aria-live="polite">Starting viewer...</p>
+    <ul id="words"></ul>
+  </main>
+  <script>
+    const start = document.getElementById("start");
+    const status = document.getElementById("status");
+    const words = document.getElementById("words");
+
+    async function runViewer() {
+      start.disabled = true;
+      status.className = "";
+      status.textContent = "Loading today's words with audio. Please keep this page open.";
+      words.replaceChildren();
+      try {
+        const response = await fetch("/api/viewer/trigger", { method: "POST" });
+        const result = await response.json();
+        if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Viewer request failed.");
+        if (result.status === "no_selected_words") {
+          status.textContent = "No words are available in level 1.";
+        } else if (result.status === "viewed" && Array.isArray(result.selected_words)) {
+          status.textContent = `Finished viewing ${result.selected_words.length} words.`;
+          for (const word of result.selected_words) {
+            const item = document.createElement("li");
+            item.textContent = `${word.word || ""}: ${word.meaning || ""}`;
+            words.append(item);
+          }
+        } else {
+          throw new Error("Unexpected viewer response.");
+        }
+      } catch (error) {
+        status.className = "error";
+        status.textContent = `Could not run the viewer: ${error.message}`;
+      } finally {
+        start.disabled = false;
+      }
+    }
+
+    start.addEventListener("click", runViewer);
+    runViewer();
+  </script>
+</body>
+</html>

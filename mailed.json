@@ -1,0 +1,78 @@
+[
+  {
+    "word": "Creative",
+    "meaning": "Having the ability to make new things",
+    "expressions": [
+      "Be creative with your ideas.",
+      "That's a creative solution."
+    ],
+    "phrase": "She is very creative with her art projects.",
+    "media": "media/img048.jpg",
+    "category": "general",
+    "mailed_date": "2026-12-19T16:29:39.286183",
+    "sent_date": "2026-12-19T17:47:46.583376"
+  },
+  {
+    "word": "Careful",
+    "meaning": "Taking care to avoid danger or mistakes",
+    "expressions": [
+      "This is careful.",
+      "I like careful."
+    ],
+    "phrase": "Be careful when crossing the busy street.",
+    "media": "media/fuji_mountain.jpg",
+    "audio": "audio\\careful.wav",
+    "category": "general",
+    "mailed_date": "2026-12-19T16:29:41.258568",
+    "sent_date": "2026-12-19T17:47:46.583376"
+  },
+  {
+    "word": "Popular",
+    "meaning": "Liked by many people",
+    "phrase": "Pizza is a popular food choice among teenagers.",
+    "expressions": [
+      "This is popular.",
+      "I like popular."
+    ],
+    "category": "general",
+    "mailed_date": "2026-12-19T16:29:44.184907",
+    "sent_date": "2026-12-19T17:47:46.583376"
+  },
+  {
+    "word": "Modern",
+    "meaning": "Relating to the present time",
+    "phrase": "The modern technology makes our lives easier.",
+    "expressions": [
+      "This is modern.",
+      "I like modern."
+    ],
+    "audio": "audio\\modern.wav",
+    "category": "general",
+    "mailed_date": "2026-12-19T17:47:16.639318",
+    "sent_date": "2026-12-19T17:47:46.583376"
+  },
+  {
+    "word": "Generous",
+    "meaning": "Willing to give more than necessary",
+    "phrase": "My grandfather was generous with his time and money.",
+    "expressions": [
+      "This is generous.",
+      "I like generous."
+    ],
+    "category": "general",
+    "mailed_date": "2026-12-19T17:47:18.847025",
+    "sent_date": "2026-12-19T17:47:46.583376"
+  },
+  {
+    "word": "Confident",
+    "meaning": "Feeling sure about your abilities",
+    "phrase": "She felt confident about passing the exam.",
+    "expressions": [
+      "This is confident.",
+      "I like confident."
+    ],
+    "category": "general",
+    "mailed_date": "2026-12-19T17:47:20.843237",
+    "sent_date": "2026-12-19T17:47:46.583376"
+  }
+]

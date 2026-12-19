@@ -1,0 +1,11 @@
+fastapi
+jinja2
+uvicorn
+requests
+httpx
+gtts
+pythonturtle
+pyttsx3
+openpyxl>=3.0.0  # Excel file handling
+python-dotenv
+tzdata

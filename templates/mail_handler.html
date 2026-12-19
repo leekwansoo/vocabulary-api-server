@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vocabulary Mailer</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172338; background: #f3f6fa; }
+    body { margin: 0; line-height: 1.5; }
+    header { background: #173a64; color: white; padding: 1.5rem; }
+    h1 { margin: 0; }
+    main { max-width: 1000px; margin: auto; padding: 1.5rem; }
+    nav, .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+    label { display: grid; gap: .3rem; margin: .5rem 0; }
+    input, select, textarea, button { font: inherit; padding: .5rem; border: 1px solid #8797aa; border-radius: .35rem; }
+    button { cursor: pointer; }
+    article, form { background: white; border: 1px solid #d5deea; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
+    article h3 { margin: 0; }
+    .error { color: #a51d24; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header><h1>Vocabulary Mailer</h1></header>
+  <main>
+    <a href="/">Back to vocabulary</a>
+    <nav aria-label="Mailer sections">
+      <button type="button" data-section="subscribers">Subscribers</button>
+      <button type="button" data-section="library">Select vocabulary</button>
+      <button type="button" data-section="preview">View selected words with audio</button>
+      <button type="button" data-section="mail">Mail words</button>
+    </nav>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="subscribers">
+      <h2>Subscribers</h2>
+      <form id="subscriber-form">
+        <h3 id="subscriber-title">Add subscriber</h3>
+        <label>Name <input id="subscriber-name" required></label>
+        <label>Email <input id="subscriber-email" type="email" required></label>
+        <label>Level <select id="subscriber-level"><option>1</option><option>2</option><option>3</option></select></label>
+        <label>Media (optional) <input id="subscriber-media"></label>
+        <button type="submit">Save subscriber</button>
+        <button id="cancel-subscriber" type="button">Cancel edit</button>
+      </form>
+      <div id="subscriber-list"></div>
+    </section>
+    <section id="library" hidden>
+      <h2>Select vocabulary</h2>
+      <label>Library <select id="level"><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option><option value="mailed">Mailed</option></select></label>
+      <label>Audio speed <select id="speed"><option value="1">Normal</option><option value="0.9">Slower</option><option value="0.8">Slowest</option></select></label>
+      <div id="word-list"></div>
+    </section>
+    <section id="preview" hidden>
+      <h2>View selected words with audio</h2>
+      <button id="preview-button" type="button">View today's words</button>
+      <div id="preview-list"></div>
+    </section>
+    <section id="mail" hidden>
+      <h2>Mail words</h2>
+      <p>Send words added to the mailed list today to the current subscribers.</p>
+      <button id="send-button" type="button">Send today's words</button>
+      <div id="mail-list"></div>
+    </section>
+  </main>
+  <script>
+    const status = document.getElementById("status");
+    const form = document.getElementById("subscriber-form");
+    const level = document.getElementById("level");
+    let editingSubscriber = null;
+    let wordRequest = 0;
+
+    function message(text, error = false) {
+      status.textContent = text;
+      status.className = error ? "error" : "";
+    }
+
+    async function api(url, options = {}) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Invalid request.");
+      return data;
+    }
+
+    function jsonOptions(method, data) {
+      return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) };
+    }
+
+    function action(label, handler) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try { await handler(); } catch (error) { message(error.message, true); }
+        finally { button.disabled = false; }
+      });
+      return button;
+    }
+
+    function line(parent, label, value) {
+      const p = document.createElement("p");
+      p.textContent = `${label}: ${value || ""}`;
+      parent.append(p);
+    }
+
+    function speak(text) {
+      if (!text) return;
+      if (!("speechSynthesis" in window)) throw new Error("Audio is not supported by this browser.");
+      const speech = new SpeechSynthesisUtterance(text);
+      speech.lang = "en-US";
+      speech.rate = Number(document.getElementById("speed").value);
+      speech.onerror = () => message("Could not play audio.", true);
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(speech);
+    }
+
+    function resetSubscriber() {
+      editingSubscriber = null;
+      form.reset();
+      document.getElementById("subscriber-title").textContent = "Add subscriber";
+    }
+
+    async function loadSubscribers() {
+      const data = await api("/api/mailer/subscribers");
+      const list = document.getElementById("subscriber-list");
+      list.replaceChildren();
+      if (!data.subscribers.length) list.textContent = "No subscribers.";
+      for (const sub of data.subscribers) {
+        const card = document.createElement("article");
+        const title = document.createElement("h3");
+        title.textContent = sub.name;
+        card.append(title);
+        line(card, "Email", sub.email);
+        line(card, "Level", sub.level);
+        line(card, "Subscribed", (sub.subscribed_at || "").slice(0, 10));
+        line(card, "Media", sub.media || "N/A");
+        card.append(action("Edit", () => {
+          editingSubscriber = sub.id;
+          for (const field of ["name", "email", "level", "media"]) {
+            document.getElementById(`subscriber-${field}`).value = sub[field] || "";
+          }
+          document.getElementById("subscriber-title").textContent = "Edit subscriber";
+          form.scrollIntoView();
+        }));
+        card.append(action("Delete", async () => {
+          if (!confirm(`Delete subscriber ${sub.name}?`)) return;
+          await api(`/api/mailer/subscribers/${sub.id}`, { method: "DELETE" });
+          if (editingSubscriber === sub.id) resetSubscriber();
+          await loadSubscribers();
+          message("Subscriber deleted.");
+        }));
+        list.append(card);
+      }
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const submit = form.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        const payload = {
+          name: document.getElementById("subscriber-name").value,
+          email: document.getElementById("subscriber-email").value,
+          level: Number(document.getElementById("subscriber-level").value),
+          media: document.getElementById("subscriber-media").value
+        };
+        const url = editingSubscriber === null ? "/api/mailer/subscribers" : `/api/mailer/subscribers/${editingSubscriber}`;
+        const result = await api(url, jsonOptions(editingSubscriber === null ? "POST" : "PUT", payload));
+        resetSubscriber();
+        await loadSubscribers();
+        message(result.message);
+      } catch (error) { message(error.message, true); }
+      finally { submit.disabled = false; }
+    });
+    document.getElementById("cancel-subscriber").addEventListener("click", resetSubscriber);
+
+    function wordCard(entry) {
+      const card = document.createElement("article");
+      const title = document.createElement("h3");
+      title.textContent = entry.word;
+      card.append(title);
+      line(card, "Meaning", entry.meaning);
+      line(card, "Phrase", entry.phrase);
+      if (entry.category) line(card, "Category", entry.category);
+      if (entry.media) line(card, "Media", entry.media);
+      if (entry.expressions && entry.expressions.length) line(card, "Expressions", entry.expressions.join(", "));
+      card.append(action("Play word", () => speak(entry.word)));
+      if (entry.phrase) card.append(action("Play phrase", () => speak(entry.phrase)));
+      return card;
+    }
+
+    function editMailed(card, entry) {
+      const editor = document.createElement("form");
+      for (const field of ["meaning", "phrase", "media", "expressions"]) {
+        const label = document.createElement("label");
+        label.textContent = field === "expressions" ? "Expressions (one per line)" : field;
+        const input = document.createElement(field === "expressions" ? "textarea" : "input");
+        input.name = field;
+        input.value = field === "expressions" ? (entry.expressions || []).join("\n") : (entry[field] || "");
+        label.append(input);
+        editor.append(label);
+      }
+      const save = document.createElement("button");
+      save.textContent = "Save";
+      editor.append(save, action("Cancel", () => editor.remove()));
+      editor.addEventListener("submit", async event => {
+        event.preventDefault();
+        save.disabled = true;
+        try {
+          const data = new FormData(editor);
+          await api(`/api/mailer/words/mailed/${encodeURIComponent(entry.word)}`, jsonOptions("PUT", {
+            meaning: data.get("meaning"), phrase: data.get("phrase"), media: data.get("media"),
+            expressions: data.get("expressions").split("\n").map(value => value.trim()).filter(Boolean)
+          }));
+          await loadWords();
+          message("Word updated.");
+        } catch (error) { message(error.message, true); save.disabled = false; }
+      });
+      card.append(editor);
+    }
+
+    async function loadWords() {
+      const request = ++wordRequest;
+      const selected = level.value;
+      const data = await api(`/api/mailer/words/${selected}`);
+      if (request !== wordRequest) return;
+      const list = document.getElementById("word-list");
+      list.replaceChildren();
+      if (!data.words.length) list.textContent = "No words found.";
+      const mailed = new Set(data.mailed.map(word => word.toLowerCase()));
+      for (const entry of data.words) {
+        const card = wordCard(entry);
+        if (selected === "mailed") {
+          card.append(action("Move back", async () => {
+            const result = await api(`/api/mailer/words/mailed/${encodeURIComponent(entry.word)}/move-back`, { method: "POST" });
+            await loadWords(); message(result.message);
+          }));
+          card.append(action("Edit word", () => editMailed(card, entry)));
+        } else {
+          const select = action("Move to mail", async () => {
+            const result = await api("/api/mailer/words", jsonOptions("POST", { level: selected, word: entry.word }));
+            await loadWords(); message(result.message);
+          });
+          if (mailed.has(entry.word.toLowerCase())) { select.disabled = true; select.textContent = "Mailed"; }
+          card.append(select);
+          card.append(action("Edit word", () => {
+            sessionStorage.setItem("editWord", JSON.stringify({ ...entry, original_level: Number(selected) }));
+            location.href = "/add_word?edit=1";
+          }));
+        }
+        card.append(action("Delete word", async () => {
+          if (!confirm(`Delete ${entry.word} from ${selected}?`)) return;
+          const result = await api(`/api/mailer/words/${selected}/${encodeURIComponent(entry.word)}`, { method: "DELETE" });
+          await loadWords(); message(result.message);
+        }));
+        list.append(card);
+      }
+    }
+
+    document.querySelectorAll("nav button").forEach(button => button.addEventListener("click", async () => {
+      for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== button.dataset.section;
+      message("");
+      try {
+        if (button.dataset.section === "subscribers") await loadSubscribers();
+        if (button.dataset.section === "library") await loadWords();
+      } catch (error) { message(error.message, true); }
+    }));
+    level.addEventListener("change", () => loadWords().catch(error => message(error.message, true)));
+    document.getElementById("preview-button").addEventListener("click", async () => {
+      try {
+        const data = await api("/api/mailer/preview");
+        const list = document.getElementById("preview-list");
+        list.replaceChildren(...data.words.map(wordCard));
+        message(data.words.length ? `${data.words.length} words selected.` : "No words available.");
+      } catch (error) { message(error.message, true); }
+    });
+    document.getElementById("send-button").addEventListener("click", async event => {
+      if (!confirm("Send today's mailed words to the subscribers?")) return;
+      event.currentTarget.disabled = true;
+      try {
+        const result = await api("/api/mailer/send", { method: "POST" });
+        const list = document.getElementById("mail-list");
+        list.replaceChildren(...(result.mailed_words || []).map(wordCard));
+        const statuses = {
+          no_mailed_words: "No mailed words found.",
+          no_matching_mailed_words: "No words were added to the mailed list today.",
+          emailed_and_marked_sent: "Email sent successfully."
+        };
+        message(statuses[result.status] || "Unexpected mail result; check the server logs.", !statuses[result.status]);
+      } catch (error) { message(error.message, true); }
+      finally { document.getElementById("send-button").disabled = false; }
+    });
+    loadSubscribers().catch(error => message(error.message, true));
+  </script>
+</body>
+</html>
