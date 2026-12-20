@@ -15,9 +15,14 @@
     input, select, button { font: inherit; padding: .55rem; border: 1px solid #8797aa; border-radius: .35rem; background: white; }
     button { cursor: pointer; }
     input { min-width: 15rem; }
+    .page { background: #e8eef5; border: 1px solid #c5d2e1; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
+    .page article:first-child { margin-top: 0; }
+    .page article:last-child { margin-bottom: 0; }
     article { background: white; border: 1px solid #d5deea; border-radius: .5rem; padding: 1rem 1.25rem; margin: 1rem 0; }
     article h2 { font-size: 1.4rem; margin: 0 0 .4rem; }
     article p { margin: .4rem 0; }
+    .card-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-bottom: .4rem; }
+    .card-heading h2, .card-heading p { margin: 0; }
     article ul { margin: .3rem 0; }
     img, video { display: block; max-width: 100%; max-height: 24rem; margin-top: .75rem; }
     audio { display: block; max-width: 100%; margin-top: .75rem; }
@@ -28,7 +33,7 @@
 <body>
   <header><h1>Vocabulary Builder</h1></header>
   <main>
-    <p><a href="/add_word">Add a word</a> · <a href="/mail_handler">Vocabulary mailer</a> · <a href="/subscriber_handler">Subscribers</a> · <a href="/trigger">Vocabulary trigger</a></p>
+    <p><a href="/add_word">Add a word or generate a photo phrase</a> · <a href="/mail_handler">Vocabulary mailer</a> · <a href="/subscriber_handler">Subscribers</a> · <a href="/trigger">Vocabulary trigger</a></p>
     <div class="controls">
       <label for="level">Learning level
         <select id="level">
@@ -41,6 +46,18 @@
       </label>
       <label for="search">Search word
         <input id="search" type="search" autocomplete="off">
+      </label>
+      <label for="category">Category
+        <select id="category">
+          <option value="">All categories</option>
+        </select>
+      </label>
+      <label for="sort">Sort by
+        <select id="sort">
+          <option value="original">Original order</option>
+          <option value="alphabetical">Alphabetical</option>
+          <option value="category">Category</option>
+        </select>
       </label>
       <label for="speed">Phrase speed
         <select id="speed">
@@ -56,6 +73,8 @@
   <script>
     const level = document.getElementById("level");
     const search = document.getElementById("search");
+    const category = document.getElementById("category");
+    const sort = document.getElementById("sort");
     const speed = document.getElementById("speed");
     const status = document.getElementById("status");
     const wordsContainer = document.getElementById("words");
@@ -149,22 +168,67 @@
       card.append(element);
     }
 
+    function entryCategory(entry) {
+      return typeof entry.category === "string" ? entry.category.trim() : "";
+    }
+
+    function updateCategories() {
+      category.replaceChildren(new Option("All categories", ""));
+      const categories = [...new Set(words.map(entryCategory).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+      for (const name of categories) {
+        category.add(new Option(name, `category:${name}`));
+      }
+      if (words.some(entry => !entryCategory(entry))) {
+        category.add(new Option("Uncategorized", "uncategorized"));
+      }
+    }
+
     function render() {
       const query = search.value.trim().toLowerCase();
-      const filtered = words.filter(entry => String(entry.word || "").toLowerCase().includes(query));
+      const filtered = words.filter(entry => {
+        const name = entryCategory(entry);
+        const matchesCategory = !category.value ||
+          (category.value === "uncategorized" ? !name : category.value === `category:${name}`);
+        return matchesCategory && String(entry.word || "").toLowerCase().includes(query);
+      });
+      if (sort.value !== "original") {
+        filtered.sort((a, b) => {
+          if (sort.value === "category") {
+            const aCategory = entryCategory(a);
+            const bCategory = entryCategory(b);
+            if (!aCategory || !bCategory) {
+              if (aCategory !== bCategory) return aCategory ? -1 : 1;
+            } else {
+              const comparison = aCategory.localeCompare(bCategory, undefined, { sensitivity: "base" }) ||
+                aCategory.localeCompare(bCategory);
+              if (comparison) return comparison;
+            }
+          }
+          return String(a.word || "").localeCompare(String(b.word || ""), undefined, { sensitivity: "base" });
+        });
+      }
       status.className = "";
       status.textContent = `Showing ${filtered.length} of ${words.length} words`;
       wordsContainer.replaceChildren();
       const fragment = document.createDocumentFragment();
-      for (const entry of filtered) {
+      for (const [index, entry] of filtered.entries()) {
+        const page = document.createElement("section");
+        page.className = "page";
+        page.setAttribute("aria-label", `Page ${index + 1}`);
+        fragment.append(page);
         const card = document.createElement("article");
+        const heading = document.createElement("div");
+        heading.className = "card-heading";
         const title = document.createElement("h2");
         title.textContent = entry.word || "";
-        card.append(title);
+        heading.append(title);
+        addText(heading, "p", "Category: ", entry.category);
+        card.append(heading);
+        addMedia(card, entry.media || entry.video);
         addText(card, "p", "Meaning: ", entry.meaning);
         addText(card, "p", "Phrase: ", entry.phrase);
         addPhraseAudio(card, entry.phrase);
-        addText(card, "p", "Category: ", entry.category);
         if (Array.isArray(entry.expressions) && entry.expressions.length) {
           addText(card, "p", "", "Expressions:");
           const list = document.createElement("ul");
@@ -175,7 +239,6 @@
           }
           card.append(list);
         }
-        addMedia(card, entry.media || entry.video);
         if (["1", "2", "3"].includes(level.value)) {
           const edit = document.createElement("button");
           edit.type = "button";
@@ -186,7 +249,7 @@
           });
           card.append(edit);
         }
-        fragment.append(card);
+        page.append(card);
       }
       wordsContainer.append(fragment);
     }
@@ -194,6 +257,7 @@
     async function loadWords() {
       const currentRequest = ++requestId;
       words = [];
+      updateCategories();
       wordsContainer.replaceChildren();
       status.className = "";
       status.textContent = "Loading words…";
@@ -204,6 +268,7 @@
         if (!Array.isArray(data.words)) throw new Error("Invalid vocabulary response");
         if (currentRequest !== requestId) return;
         words = data.words;
+        updateCategories();
         render();
       } catch (error) {
         if (currentRequest !== requestId) return;
@@ -214,6 +279,8 @@
 
     level.addEventListener("change", loadWords);
     search.addEventListener("input", render);
+    category.addEventListener("change", render);
+    sort.addEventListener("change", render);
     loadWords();
   </script>
 </body>

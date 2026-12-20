@@ -7,8 +7,8 @@
         "Be creative with your ideas.",
         "That's a creative solution."
       ],
-      "phrase": "She is very creative with her art projects.",
-      "media": "media/img048.jpg"
+      "phrase": "In this warm family portrait, the parents and child exude a sense of togetherness and creativity, as if they are about to embark on a new adventure together. The title \"Creative\" perfectly captures the essence of their bond, suggesting the boundless potential for innovation and growth that lies ahead.",
+      "media": "media/00_grace's_firdt_christmasimg048.jpg"
     },
     {
       "word": "Careful",
@@ -17,18 +17,18 @@
         "This is careful.",
         "I like careful."
       ],
-      "phrase": "Be careful when crossing the busy street.",
-      "media": "media/fuji_mountain.jpg",
-      "audio": "audio\\careful.wav"
+      "phrase": "Be careful when climbing up the mountains.",
+      "media": "media/fuji_mountain.jpg"
     },
     {
       "word": "Popular",
       "meaning": "Liked by many people",
-      "phrase": "Pizza is a popular food choice among teenagers.",
       "expressions": [
         "This is popular.",
         "I like popular."
-      ]
+      ],
+      "phrase": "Pizza is a popular food choice among teenagers.",
+      "media": "https://youtu.be/Dz-5yt4QkMU?si=15Hqovks_kje8AJe"
     },
     {
       "word": "Modern",
@@ -70,11 +70,12 @@
     {
       "word": "Curious",
       "meaning": "Wanting to know or learn about things",
-      "phrase": "Children are naturally curious about the world.",
       "expressions": [
         "This is curious.",
         "I like curious."
-      ]
+      ],
+      "phrase": "Children are naturally curious about the world.",
+      "media": "https://youtu.be/Dz-5yt4QkMU?si=15Hqovks_kje8AJe"
     },
     {
       "word": "Organized",
@@ -671,11 +672,12 @@
     {
       "word": "Mountain",
       "meaning": "Very high area of land",
-      "phrase": "Mount Everest is the highest mountain on Earth.",
       "expressions": [
         "The mountain is tall.",
         "Climb the mountain."
-      ]
+      ],
+      "phrase": "In this breathtaking image of a mountain, the towering peak stands as a majestic sentinel, its snow-capped summit reaching towards the clear blue sky. The vast, open landscape below evokes a sense of awe and tranquility, inviting viewers to imagine the grandeur and solitude of this very high area of land. The contrast between the pristine snow and the rugged terrain below creates a stunning visual that inspires both wonder and a desire to explore.",
+      "media": "media/mountain_01.jpg"
     },
     {
       "word": "Desert",

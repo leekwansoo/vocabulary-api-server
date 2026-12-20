@@ -15,6 +15,7 @@ dependencies = [
     "pythonturtle>=0.3.2",
     "pyttsx3>=2.99",
     "requests>=2.34.2",
+    "streamlit>=1.68.0",
     "tzdata>=2026.6",
     "uvicorn>=0.58.0",
 ]

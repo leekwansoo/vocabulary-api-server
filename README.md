@@ -25,6 +25,13 @@ remain alongside the executable rather than being bundled. Keep the needed data
 files with the executable when moving it; `.env` and the database may contain
 private information.
 
+## Browsing vocabulary
+
+Use Search word and Category together to filter words in the selected learning
+level. Sort by keeps the original order by default, or sorts alphabetically by
+word or by category (then by word). The category selection resets when the
+learning level changes.
+
 ## Importing vocabulary
 
 On the Add Word page, choose a level JSON file and its destination level, then

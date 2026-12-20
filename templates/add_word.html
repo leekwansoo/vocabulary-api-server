@@ -24,9 +24,12 @@
     <p><a href="/">Back to vocabulary</a></p>
     <form id="word-form">
       <label>Word <input id="word" name="word"></label>
-      <label>Meaning <input id="meaning" name="meaning"></label>
+      <label>Meaning <input id="meaning" name="meaning" aria-describedby="meaning-help"></label>
+      <small id="meaning-help">Enter keywords or context for the generated phrase.</small>
       <label>Expressions (one per line) <textarea id="expressions" name="expressions"></textarea></label>
       <label>Example Phrase (optional) <input id="phrase" name="phrase"></label>
+      <div><button id="generate" type="button">Generate Phrase with Ollama</button></div>
+      <p id="generate-status" role="status" aria-live="polite"></p>
       <label>Word Category
         <select id="category" name="category">
           <option value="general">General</option>
@@ -44,40 +47,27 @@
           <option value="1">1</option><option value="2">2</option><option value="3">3</option>
         </select>
       </label>
-      <label>Upload Media File (optional; MP4, JPG, WAV)
-        <input id="upload" type="file" accept=".mp4,.jpg,.wav">
+      <label>Upload Media File (optional; MP4, JPG, JPEG, PNG, WAV)
+        <input id="upload" type="file" accept=".mp4,.jpg,.jpeg,.png,.wav">
       </label>
       <label>Media Path (optional) <input id="media" name="media"></label>
       <p id="edit-note" hidden>Edits remain in the original level and category.</p>
       <div><button id="submit" type="submit">Add Word</button> <a href="/">Cancel</a></div>
     </form>
     <p id="status" role="status" aria-live="polite"></p>
-    <section id="import-section">
-      <h2>Import vocabulary JSON</h2>
-      <p>Choose a level file and its destination level. Existing words in each category are kept.</p>
-      <form id="import-form">
-        <label>JSON file <input id="import-file" type="file" accept=".json,application/json" required></label>
-        <label>Destination level
-          <select id="import-level" required>
-            <option value="">Select a level</option>
-            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
-          </select>
-        </label>
-        <div><button id="import-submit" type="submit">Import JSON</button></div>
-      </form>
-      <p id="import-status" role="status" aria-live="polite"></p>
-    </section>
   </main>
   <script>
     const form = document.getElementById("word-form");
     const status = document.getElementById("status");
     const submit = document.getElementById("submit");
+    const generate = document.getElementById("generate");
+    const generateStatus = document.getElementById("generate-status");
     const upload = document.getElementById("upload");
     const editing = new URLSearchParams(location.search).has("edit");
     let originalLevel = null;
+    let generating = false;
 
     if (editing) {
-      document.getElementById("import-section").hidden = true;
       try {
         const entry = JSON.parse(sessionStorage.getItem("editWord"));
         if (!entry || ![1, 2, 3].includes(entry.original_level)) throw new Error("No word selected.");
@@ -95,41 +85,12 @@
         status.className = "error";
         status.textContent = "Could not load the word to edit. Return to the vocabulary page and select it again.";
         submit.disabled = true;
+        generate.disabled = true;
       }
     }
 
     upload.addEventListener("change", () => {
       if (upload.files.length) document.getElementById("media").value = `media/${upload.files[0].name}`;
-    });
-
-    const importForm = document.getElementById("import-form");
-    const importSubmit = document.getElementById("import-submit");
-    const importStatus = document.getElementById("import-status");
-    importForm.addEventListener("submit", async event => {
-      event.preventDefault();
-      importSubmit.disabled = true;
-      importStatus.className = "";
-      importStatus.textContent = "Importing...";
-      try {
-        const file = document.getElementById("import-file").files[0];
-        const response = await fetch("/api/import-vocabulary", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            level: Number(document.getElementById("import-level").value),
-            content: await file.text()
-          })
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Invalid import.");
-        importStatus.textContent = `Level ${result.level}: imported ${result.added} words; skipped ${result.skipped} duplicates.`;
-        importForm.reset();
-      } catch (error) {
-        importStatus.className = "error";
-        importStatus.textContent = `Could not import vocabulary: ${error.message}`;
-      } finally {
-        importSubmit.disabled = false;
-      }
     });
 
     function readFile(file) {
@@ -141,9 +102,51 @@
       });
     }
 
+    generate.addEventListener("click", async () => {
+      const word = document.getElementById("word").value;
+      const meaning = document.getElementById("meaning").value;
+      const media = document.getElementById("media").value;
+      const phrase = document.getElementById("phrase").value;
+      const file = upload.files[0];
+      generating = true;
+      generate.disabled = true;
+      submit.disabled = true;
+      generateStatus.className = "";
+      generateStatus.textContent = "Generating phrase with local Ollama...";
+      try {
+        const payload = { word, meaning, media };
+        if (file) payload.upload = { name: file.name, content: await readFile(file) };
+        const response = await fetch("/api/generate-phrase", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Generation failed.");
+        if (typeof result.phrase !== "string" || !result.phrase.trim()) throw new Error("Invalid generated phrase.");
+        if (word !== document.getElementById("word").value ||
+            meaning !== document.getElementById("meaning").value ||
+            media !== document.getElementById("media").value ||
+            phrase !== document.getElementById("phrase").value || file !== upload.files[0]) {
+          throw new Error("The form changed while generating. Please try again.");
+        }
+        document.getElementById("phrase").value = result.phrase;
+        generateStatus.textContent = "Phrase generated. Review it before saving.";
+      } catch (error) {
+        generateStatus.className = "error";
+        generateStatus.textContent = `Could not generate phrase: ${error.message}`;
+      } finally {
+        generating = false;
+        generate.disabled = false;
+        submit.disabled = false;
+      }
+    });
+
     form.addEventListener("submit", async event => {
       event.preventDefault();
+      if (generating) return;
       submit.disabled = true;
+      generate.disabled = true;
       status.className = "";
       status.textContent = "Saving...";
       try {
@@ -173,12 +176,15 @@
         } else {
           status.textContent = result.message;
           form.reset();
+          generateStatus.textContent = "";
+          generateStatus.className = "";
         }
       } catch (error) {
         status.className = "error";
         status.textContent = `Could not save word: ${error.message}`;
       } finally {
         submit.disabled = false;
+        generate.disabled = false;
       }
     });
   </script>

@@ -22,6 +22,24 @@ class TemplateRouteTests(unittest.TestCase):
                     self.assertIsInstance(response.context["request"], Request)
 
 
+class MailedWordsTests(unittest.TestCase):
+    def test_mailed_words_preserve_categories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mailed.json"
+            path.write_text(json.dumps([
+                {"word": "science word", "category": "science"},
+                {"word": "uncategorized word"},
+            ]), encoding="utf-8")
+            with patch.object(main, "PROJECT_ROOT", Path(directory)):
+                with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 12345)) as client:
+                    response = client.get("/get_all_words/mailed")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [entry["category"] for entry in response.json()["words"]],
+            ["science", ""],
+        )
+
+
 class VocabularyImportTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()

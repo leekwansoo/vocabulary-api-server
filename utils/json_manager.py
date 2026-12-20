@@ -304,6 +304,7 @@ def load_mailed_words(mailed_file="mailed.json"):
                 'meaning': word_entry.get('meaning', ''),
                 'phrase': word_entry.get('phrase', ''),
                 'media': word_entry.get('media', ''),
+                'category': word_entry.get('category', ''),
                 'mailed_date': word_entry.get('mailed_date', '')
             }
             formatted_words.append(formatted_word)

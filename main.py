@@ -1,12 +1,5 @@
-import asyncio
-import base64
-import binascii
-import json
-import ipaddress
-import logging
-import os
-import random
-import tempfile
+import asyncio, requests, base64, binascii, json
+import ipaddress, logging, os, random, tempfile
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
@@ -52,6 +45,8 @@ from utils.json_manager import (
     delete_word_from_file,
     update_word_audio,
 )
+
+from utils.photo_phrase import generate_photo_phrase
 
 # Initialize directories
 initialize_media_directory()
@@ -263,6 +258,43 @@ def import_vocabulary(submission: VocabularyImport):
                 temporary_path.unlink(missing_ok=True)
     return {"added": added, "skipped": skipped, "level": submission.level}
 
+class PhraseRequest(BaseModel):
+    word: str
+    meaning: str = ""
+    media: str = ""
+    upload: MediaUpload | None = None
+
+
+@app.post("/api/generate-phrase", dependencies=[Depends(local_viewer_only)])
+def generate_phrase(submission: PhraseRequest):
+    if not submission.word.strip():
+        raise HTTPException(status_code=400, detail="Enter a photo title before generating a phrase.")
+
+    image_name = submission.upload.name if submission.upload else submission.media
+    if Path(image_name).suffix.lower() not in (".jpg", ".jpeg", ".png"):
+        raise HTTPException(status_code=400, detail="Upload or select a JPG or PNG photo.")
+
+    if submission.upload:
+        try:
+            image = base64.b64decode(submission.upload.content, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(status_code=400, detail="Invalid photo data.")
+    else:
+        root = PROJECT_ROOT.resolve()
+        path = (root / submission.media).resolve()
+        if not path.is_relative_to(root):
+            raise HTTPException(status_code=400, detail="The photo must be inside the project directory.")
+        try:
+            image = path.read_bytes()
+        except OSError as error:
+            raise HTTPException(status_code=400, detail=f"Could not read the photo: {error}")
+
+    if not image:
+        raise HTTPException(status_code=400, detail="The photo is empty.")
+    try:
+        return {"phrase": generate_photo_phrase(submission.word, submission.meaning, image)}
+    except (requests.RequestException, ValueError) as error:
+        raise HTTPException(status_code=502, detail=f"Could not generate a phrase: {error}")
 
 @app.get("/trigger", dependencies=[Depends(local_viewer_only)])
 def trigger_page(request: Request):
