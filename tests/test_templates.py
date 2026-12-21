@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 import main
 from main import app
+from utils.json2html import generate_audio_base64
 
 
 class TemplateRouteTests(unittest.TestCase):
@@ -20,6 +21,14 @@ class TemplateRouteTests(unittest.TestCase):
                     self.assertEqual(response.status_code, 200)
                     self.assertIn("text/html", response.headers["content-type"])
                     self.assertIsInstance(response.context["request"], Request)
+
+    def test_korean_text_uses_korean_audio(self):
+        with patch("utils.json2html.gTTS") as text_to_speech:
+            text_to_speech.return_value.write_to_fp.side_effect = lambda output: output.write(b"audio")
+            audio = generate_audio_base64("안녕하세요")
+
+        self.assertTrue(audio.startswith("data:audio/mpeg;base64,"))
+        text_to_speech.assert_called_once_with(text="안녕하세요", lang="ko", slow=False)
 
 
 class MailedWordsTests(unittest.TestCase):

@@ -10,10 +10,13 @@
     header { background: #173a64; color: white; padding: 1.5rem; }
     header h1 { margin: 0; font-size: 1.8rem; }
     main { max-width: 1000px; margin: auto; padding: 1.5rem; }
-    .controls { display: flex; gap: 1rem; flex-wrap: wrap; align-items: end; }
+    .controls { display: flex; gap: 1rem; flex-wrap: nowrap; align-items: end; overflow-x: auto; }
+    .menu { display: flex; gap: .75rem; flex-wrap: nowrap; margin: 0 0 1rem; overflow-x: auto; }
+    .menu a { flex: 1 0 auto; padding: .45rem .75rem; border: 1px solid #14578f; border-radius: .35rem; background: #1769aa; color: white; text-align: center; text-decoration: none; white-space: nowrap; }
     label { display: grid; gap: .3rem; font-weight: 600; }
     input, select, button { font: inherit; padding: .55rem; border: 1px solid #8797aa; border-radius: .35rem; background: white; }
     button { cursor: pointer; }
+    #words button { padding: .08rem .4rem; border-color: #14578f; background: #1769aa; color: white; font-size: .8em; line-height: 1.35; }
     input { min-width: 15rem; }
     .page { background: #e8eef5; border: 1px solid #c5d2e1; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
     .page article:first-child { margin-top: 0; }
@@ -21,6 +24,7 @@
     article { background: white; border: 1px solid #d5deea; border-radius: .5rem; padding: 1rem 1.25rem; margin: 1rem 0; }
     article h2 { font-size: 1.4rem; margin: 0 0 .4rem; }
     article p { margin: .4rem 0; }
+    .field-label { display: inline-block; padding: .08rem .4rem; border: 1px solid #1b6e1b; border-radius: .35rem; background: #228b22; color: white; font-size: .8em; line-height: 1.35; }
     .card-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-bottom: .4rem; }
     .card-heading h2, .card-heading p { margin: 0; }
     article ul { margin: .3rem 0; }
@@ -33,9 +37,14 @@
 <body>
   <header><h1>Vocabulary Builder</h1></header>
   <main>
-    <p><a href="/add_word">Add a word or generate a photo phrase</a> · <a href="/mail_handler">Vocabulary mailer</a> · <a href="/subscriber_handler">Subscribers</a> · <a href="/trigger">Vocabulary trigger</a></p>
+    <nav class="menu" aria-label="Main menu">
+      <a href="/add_word">Add a word</a>
+      <a href="/mail_handler">Vocabulary mailer</a>
+      <a href="/subscriber_handler">Subscribers</a>
+      <a href="/trigger">Vocabulary trigger</a>
+    </nav>
     <div class="controls">
-      <label for="level">Learning level
+      <label for="level"><span class="field-label">Learning level</span>
         <select id="level">
           <option value="1">Level 1: Basic</option>
           <option value="2">Level 2: Intermediate</option>
@@ -44,22 +53,22 @@
           <option value="mailed">Mailed words</option>
         </select>
       </label>
-      <label for="search">Search word
+      <label for="search"><span class="field-label">Search word</span>
         <input id="search" type="search" autocomplete="off">
       </label>
-      <label for="category">Category
+      <label for="category"><span class="field-label">Category</span>
         <select id="category">
           <option value="">All categories</option>
         </select>
       </label>
-      <label for="sort">Sort by
+      <label for="sort"><span class="field-label">Sort by</span>
         <select id="sort">
           <option value="original">Original order</option>
           <option value="alphabetical">Alphabetical</option>
           <option value="category">Category</option>
         </select>
       </label>
-      <label for="speed">Phrase speed
+      <label for="speed"><span class="field-label">Phrase speed</span>
         <select id="speed">
           <option value="1">Normal (100%)</option>
           <option value="0.9">Slower (90%)</option>
@@ -81,48 +90,66 @@
     let words = [];
     let requestId = 0;
 
-    function addPhraseAudio(card, phrase) {
-      if (typeof phrase !== "string" || !phrase.trim()) return;
+    function addSpeechAudio(parent, text, audioType) {
+      if (typeof text !== "string" || !text.trim()) return;
+      const audioTypeLabel = audioType[0].toUpperCase() + audioType.slice(1);
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = "Play phrase";
+      button.textContent = `Play ${audioType}`;
       const message = document.createElement("p");
       message.className = "error";
       message.setAttribute("role", "status");
       button.addEventListener("click", () => {
         message.textContent = "";
         if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
-          message.textContent = "Phrase audio is not supported by this browser.";
+          message.textContent = `${audioTypeLabel} audio is not supported by this browser.`;
           return;
         }
+        const koreanText = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(text);
+        const language = koreanText ? "ko" : "en";
         const voices = window.speechSynthesis.getVoices().filter(
-          voice => voice.localService && /^en(?:-|$)/i.test(voice.lang)
+          voice => new RegExp(`^${language}(?:-|$)`, "i").test(voice.lang) &&
+            (koreanText || voice.localService)
         );
         if (!voices.length) {
-          message.textContent = "No local English voice is available for phrase audio.";
+          const languageName = koreanText ? "Korean" : "English";
+          const voiceRequirement = koreanText ? "voice" : "local English voice";
+          message.textContent = `No ${voiceRequirement} is available for ${audioType} audio.`;
           return;
         }
-        const utterance = new SpeechSynthesisUtterance(phrase);
-        utterance.voice = voices.find(voice => /^en-US$/i.test(voice.lang)) || voices[0];
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.voice = voices.find(voice => new RegExp(`^${language}-`, "i").test(voice.lang)) || voices[0];
         utterance.lang = utterance.voice.lang;
         utterance.rate = Number(speed.value);
         utterance.onerror = event => {
           if (event.error !== "interrupted" && event.error !== "canceled") {
-            message.textContent = "Could not play phrase audio.";
+            message.textContent = `Could not play ${audioType} audio.`;
           }
         };
         window.speechSynthesis.cancel();
         window.speechSynthesis.speak(utterance);
       });
-      card.append(button, message);
+      parent.append(button, message);
+    }
+
+    function addWordAudio(heading, word) {
+      addSpeechAudio(heading, word, "word");
+    }
+
+    function addPhraseAudio(card, phrase) {
+      addSpeechAudio(card, phrase, "phrase");
     }
 
     function addText(parent, tag, label, value) {
       if (!value) return;
       const element = document.createElement(tag);
       const heading = document.createElement("strong");
-      heading.textContent = label;
-      element.append(heading, document.createTextNode(String(value)));
+      if (label) {
+        heading.className = "field-label";
+        heading.textContent = label.trim();
+        element.append(heading, document.createTextNode(" "));
+      }
+      element.append(document.createTextNode(String(value)));
       parent.append(element);
     }
 
@@ -221,8 +248,12 @@
         const heading = document.createElement("div");
         heading.className = "card-heading";
         const title = document.createElement("h2");
-        title.textContent = entry.word || "";
+        const wordLabel = document.createElement("span");
+        wordLabel.className = "field-label";
+        wordLabel.textContent = "Word:";
+        title.append(wordLabel, document.createTextNode(` ${entry.word || ""}`));
         heading.append(title);
+        addWordAudio(heading, entry.word);
         addText(heading, "p", "Category: ", entry.category);
         card.append(heading);
         addMedia(card, entry.media || entry.video);
@@ -230,7 +261,12 @@
         addText(card, "p", "Phrase: ", entry.phrase);
         addPhraseAudio(card, entry.phrase);
         if (Array.isArray(entry.expressions) && entry.expressions.length) {
-          addText(card, "p", "", "Expressions:");
+          const expressionsHeading = document.createElement("p");
+          const expressionsLabel = document.createElement("strong");
+          expressionsLabel.className = "field-label";
+          expressionsLabel.textContent = "Expressions:";
+          expressionsHeading.append(expressionsLabel);
+          card.append(expressionsHeading);
           const list = document.createElement("ul");
           for (const expression of entry.expressions) {
             const item = document.createElement("li");

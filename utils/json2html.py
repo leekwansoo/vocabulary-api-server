@@ -9,11 +9,16 @@ from pathlib import Path
 
 from utils.app_paths import data_root
 
-def generate_audio_base64(text, lang='en'):
+def detect_audio_language(text):
+    """Choose Korean speech for text containing Hangul; otherwise use English."""
+    return 'ko' if re.search(r'[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]', text) else 'en'
+
+
+def generate_audio_base64(text, lang=None):
     """Generate audio data as base64 string from text using gTTS"""
     try:
         # Create gTTS object
-        tts = gTTS(text=text, lang=lang, slow=False)
+        tts = gTTS(text=text, lang=lang or detect_audio_language(text), slow=False)
         
         # Save to BytesIO buffer
         audio_buffer = BytesIO()
@@ -27,7 +32,7 @@ def generate_audio_base64(text, lang='en'):
     except Exception as e:
         print(f"Error generating audio for '{text}': {e}")
         return None
-def generate_combined_audio_file(word, meaning, phrase, lang='en'):
+def generate_combined_audio_file(word, meaning, phrase, lang=None):
     """Generate combined audio file with word, meaning, and phrase"""
     try:
         # Create audio directory if it doesn't exist
@@ -42,10 +47,11 @@ def generate_combined_audio_file(word, meaning, phrase, lang='en'):
         
         # Generate combined text with pauses
         combined_text = f"{word}. . . {meaning}. . . {phrase}"
+        language = lang or detect_audio_language(combined_text)
         
         # Generate audio file if it doesn't exist
         if not os.path.exists(file_path):
-            tts = gTTS(text=combined_text, lang=lang, slow=False)
+            tts = gTTS(text=combined_text, lang=language, slow=False)
             tts.save(file_path)
         
         return filename
@@ -54,14 +60,15 @@ def generate_combined_audio_file(word, meaning, phrase, lang='en'):
         print(f"Error generating combined audio file: {e}")
         return None
 
-def get_combined_audio_base64(word, meaning, phrase, lang='en'):
+def get_combined_audio_base64(word, meaning, phrase, lang=None):
     """Get combined audio as base64 data"""
     try:
         # Create combined text with pauses
         combined_text = f"{word}. . . {meaning}. . . {phrase}"
+        language = lang or detect_audio_language(combined_text)
         
         # Generate base64 audio
-        tts = gTTS(text=combined_text, lang=lang, slow=False)
+        tts = gTTS(text=combined_text, lang=language, slow=False)
         audio_buffer = BytesIO()
         tts.write_to_fp(audio_buffer)
         audio_buffer.seek(0)
